@@ -11,24 +11,58 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+/**
+ * Service responsible for generating book summaries using a language model.
+ *
+ * This class attempts to call the Gemini API when an API key is available.
+ * If the API key is missing or the external call fails for any reason,
+ * it falls back to a locally generated summary so that the application
+ * can still function correctly.
+ */
 @Service
 public class LlmService {
 
+    /**
+     * API key used to authenticate requests to the LLM provider.
+     */
     @Value("${app.llm.api.key:}")
     private String apiKey;
 
+    /**
+     * Model name used for summary generation.
+     */
     @Value("${app.llm.model:gemini-1.5-flash}")
     private String model;
 
+    /**
+     * Configured timeout in milliseconds for LLM-related HTTP calls.
+     */
     @Value("${app.llm.timeout.ms:15000}")
     private int timeoutMs;
 
+    /**
+     * HTTP client used to send requests to the external LLM API.
+     */
     private final RestTemplate restTemplate;
 
+    /**
+     * Constructs the service with the required HTTP client dependency.
+     *
+     * @param restTemplate HTTP client used for external API calls
+     */
     public LlmService(RestTemplate restTemplate) {
         this.restTemplate = restTemplate;
     }
 
+    /**
+     * Generates a summary for the given book.
+     *
+     * If no API key is configured, or if the Gemini API call fails,
+     * the method returns a fallback summary built locally.
+     *
+     * @param book book for which the summary should be generated
+     * @return generated summary text
+     */
     public String generateSummary(Book book) {
         if (apiKey == null || apiKey.trim().isEmpty()) {
             return buildFallbackSummary(book);
@@ -41,6 +75,17 @@ public class LlmService {
         }
     }
 
+    /**
+     * Calls the Gemini API to generate a summary for the given book.
+     *
+     * This method builds the request payload, sends it to the configured
+     * Gemini model endpoint, and extracts the generated text from the
+     * JSON response.
+     *
+     * @param book book for which the summary should be generated
+     * @return generated summary text, or a fallback summary if the API
+     *         response does not contain usable text
+     */
     private String callGemini(Book book) {
         String endpoint = "https://generativelanguage.googleapis.com/v1beta/models/"
                 + model
@@ -73,6 +118,7 @@ public class LlmService {
         String responseBody = response.getBody();
         String extracted = JsonUtil.extractGeminiText(responseBody);
 
+        // Fall back when the external API returns no usable summary text.
         if (extracted == null || extracted.trim().isEmpty()) {
             return buildFallbackSummary(book);
         }
@@ -80,6 +126,16 @@ public class LlmService {
         return extracted.trim();
     }
 
+    /**
+     * Builds the prompt sent to the language model.
+     *
+     * The prompt includes the book metadata and formatting requirements
+     * so that the returned summary is clear, coherent, and close to
+     * the requested length.
+     *
+     * @param book book whose fields are used to construct the prompt
+     * @return formatted prompt text
+     */
     private String buildPrompt(Book book) {
         return """
                 Write a clear book summary of about 500 words.
@@ -102,6 +158,16 @@ public class LlmService {
         );
     }
 
+    /**
+     * Builds a deterministic fallback summary when the external LLM
+     * cannot be used.
+     *
+     * This ensures that the application can still return a meaningful
+     * summary even without external model access.
+     *
+     * @param book book whose fields are used to construct the fallback summary
+     * @return locally generated fallback summary
+     */
     private String buildFallbackSummary(Book book) {
         return """
                 %s by %s is a %s book centered around the following premise: %s
@@ -122,6 +188,15 @@ public class LlmService {
         ).replaceAll("\\s+\n", "\n").trim();
     }
 
+    /**
+     * Safely normalizes a string value for prompt and fallback generation.
+     *
+     * Null values are converted to an empty string, and non-null values
+     * are trimmed to remove leading and trailing whitespace.
+     *
+     * @param value input string value
+     * @return normalized string value
+     */
     private String safe(String value) {
         return value == null ? "" : value.trim();
     }

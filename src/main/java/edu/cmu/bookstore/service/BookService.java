@@ -10,13 +10,38 @@ import edu.cmu.bookstore.repository.BookRepository;
 import edu.cmu.bookstore.validation.BookValidator;
 import org.springframework.stereotype.Service;
 
+/**
+ * Service class responsible for book-related business logic.
+ *
+ * This class coordinates request validation, repository access,
+ * and summary generation through the LLM service for book creation,
+ * update, and retrieval operations.
+ */
 @Service
 public class BookService {
 
+    /**
+     * Repository used for book persistence operations.
+     */
     private final BookRepository bookRepository;
+
+    /**
+     * Validator used to enforce request and input constraints.
+     */
     private final BookValidator bookValidator;
+
+    /**
+     * Service used to generate book summaries using an LLM.
+     */
     private final LlmService llmService;
 
+    /**
+     * Constructs the service with its required dependencies.
+     *
+     * @param bookRepository repository used for book persistence
+     * @param bookValidator validator used for request checking
+     * @param llmService service used for summary generation
+     */
     public BookService(BookRepository bookRepository,
                        BookValidator bookValidator,
                        LlmService llmService) {
@@ -25,11 +50,22 @@ public class BookService {
         this.llmService = llmService;
     }
 
+    /**
+     * Creates a new book after validating the request and checking for conflicts.
+     *
+     * The book is initially inserted without a summary. The service then attempts
+     * to generate a summary through the LLM service. If summary generation fails,
+     * the create operation still succeeds.
+     *
+     * @param request request payload containing book data
+     * @return created book object
+     */
     public Book createBook(CreateBookRequest request) {
         bookValidator.validateCreateRequest(request);
 
         String isbn = request.getIsbn().trim();
 
+        // Prevent duplicate book creation for the same ISBN.
         if (bookRepository.existsByIsbn(isbn)) {
             throw new ConflictException("This ISBN already exists in the system.");
         }
@@ -58,6 +94,17 @@ public class BookService {
         return book;
     }
 
+    /**
+     * Updates an existing book after validating the path ISBN and request body.
+     *
+     * The ISBN in the request body must match the ISBN in the path. If the book
+     * does not exist, a not-found error is raised. The updated record is then
+     * fetched again from the repository and returned.
+     *
+     * @param pathIsbn ISBN supplied in the request path
+     * @param request request payload containing updated book fields
+     * @return updated book object
+     */
     public Book updateBook(String pathIsbn, UpdateBookRequest request) {
         bookValidator.validatePathIsbn(pathIsbn);
         bookValidator.validateUpdateRequest(request);
@@ -65,6 +112,7 @@ public class BookService {
         String trimmedPathIsbn = pathIsbn.trim();
         String bodyIsbn = request.getIsbn().trim();
 
+        // Ensure clients do not attempt to update one book while referencing another in the body.
         if (!trimmedPathIsbn.equals(bodyIsbn)) {
             throw new BadRequestException("ISBN in path and body must match.");
         }
@@ -81,16 +129,28 @@ public class BookService {
 
         bookRepository.updateBook(existingBook);
 
+        // Re-read the book from the database so the returned object reflects persisted state.
         return bookRepository.findByIsbn(trimmedPathIsbn)
                 .orElseThrow(() -> new NotFoundException("Book not found."));
     }
 
+    /**
+     * Retrieves a book by ISBN.
+     *
+     * If the book exists but does not yet have a summary, this method attempts
+     * to generate one and persist it. Retrieval still succeeds even if summary
+     * generation fails.
+     *
+     * @param isbn ISBN of the requested book
+     * @return matching book object
+     */
     public Book getBookByIsbn(String isbn) {
         bookValidator.validatePathIsbn(isbn);
 
         Book book = bookRepository.findByIsbn(isbn.trim())
                 .orElseThrow(() -> new NotFoundException("Book not found."));
 
+        // Lazily generate and persist a summary when the book does not already have one.
         if (book.getSummary() == null || book.getSummary().trim().isEmpty()) {
             try {
                 String summary = llmService.generateSummary(book);
