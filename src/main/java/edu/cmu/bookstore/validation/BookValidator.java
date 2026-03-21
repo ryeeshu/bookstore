@@ -6,6 +6,8 @@ import edu.cmu.bookstore.model.request.UpdateBookRequest;
 import edu.cmu.bookstore.util.PriceUtil;
 import org.springframework.stereotype.Component;
 
+import java.math.BigDecimal;
+
 @Component
 public class BookValidator {
 
@@ -73,9 +75,13 @@ public class BookValidator {
         }
     }
 
-    private void validatePrice(java.math.BigDecimal price) {
+    private void validatePrice(BigDecimal price) {
         if (price == null) {
             throw new BadRequestException("Price is required.");
+        }
+
+        if (price.compareTo(BigDecimal.ZERO) < 0) {
+            throw new BadRequestException("Price must be non-negative.");
         }
 
         if (!PriceUtil.hasAtMostTwoDecimalPlaces(price)) {

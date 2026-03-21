@@ -1,5 +1,6 @@
 package edu.cmu.bookstore.service;
 
+import edu.cmu.bookstore.exception.BadRequestException;
 import edu.cmu.bookstore.exception.ConflictException;
 import edu.cmu.bookstore.exception.NotFoundException;
 import edu.cmu.bookstore.model.Book;
@@ -27,12 +28,14 @@ public class BookService {
     public Book createBook(CreateBookRequest request) {
         bookValidator.validateCreateRequest(request);
 
-        if (bookRepository.existsByIsbn(request.getIsbn())) {
+        String isbn = request.getIsbn().trim();
+
+        if (bookRepository.existsByIsbn(isbn)) {
             throw new ConflictException("This ISBN already exists in the system.");
         }
 
         Book book = new Book();
-        book.setIsbn(request.getIsbn().trim());
+        book.setIsbn(isbn);
         book.setTitle(request.getTitle().trim());
         book.setAuthor(request.getAuthor().trim());
         book.setDescription(request.getDescription().trim());
@@ -47,10 +50,9 @@ public class BookService {
             String summary = llmService.generateSummary(book);
             if (summary != null && !summary.trim().isEmpty()) {
                 bookRepository.updateSummary(book.getIsbn(), summary);
-                book.setSummary(summary);
             }
         } catch (Exception ignored) {
-            // Keep POST successful even if LLM fails.
+            // POST should still succeed even if LLM fails.
         }
 
         return book;
@@ -63,15 +65,8 @@ public class BookService {
         String trimmedPathIsbn = pathIsbn.trim();
         String bodyIsbn = request.getIsbn().trim();
 
-        // if (!trimmedPathIsbn.equals(bodyIsbn)) {
-        //     throw new NotFoundException("Book not found.");
-        // }
         if (!trimmedPathIsbn.equals(bodyIsbn)) {
-            throw new edu.cmu.bookstore.exception.BadRequestException("ISBN in path and body must match.");
-        }
-        
-        if (!bookRepository.existsByIsbn(trimmedPathIsbn)) {
-            throw new NotFoundException("Book not found.");
+            throw new BadRequestException("ISBN in path and body must match.");
         }
 
         Book existingBook = bookRepository.findByIsbn(trimmedPathIsbn)
@@ -104,7 +99,7 @@ public class BookService {
                     book.setSummary(summary);
                 }
             } catch (Exception ignored) {
-                // GET should still work even if LLM fails.
+                // GET should still succeed even if LLM fails.
             }
         }
 

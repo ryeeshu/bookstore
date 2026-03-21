@@ -1,6 +1,8 @@
 package edu.cmu.bookstore.controller;
 
 import edu.cmu.bookstore.model.Book;
+import edu.cmu.bookstore.model.BookDetailsResponse;
+import edu.cmu.bookstore.model.BookResponse;
 import edu.cmu.bookstore.model.request.CreateBookRequest;
 import edu.cmu.bookstore.model.request.UpdateBookRequest;
 import edu.cmu.bookstore.service.BookService;
@@ -20,31 +22,31 @@ public class BookController {
     }
 
     @PostMapping
-    public ResponseEntity<Book> createBook(@RequestBody CreateBookRequest request) {
+    public ResponseEntity<BookResponse> createBook(@RequestBody CreateBookRequest request) {
         Book createdBook = bookService.createBook(request);
 
         HttpHeaders headers = new HttpHeaders();
         headers.add(HttpHeaders.LOCATION, "/books/" + createdBook.getIsbn());
 
-        return new ResponseEntity<>(createdBook, headers, HttpStatus.CREATED);
+        return new ResponseEntity<>(BookResponse.fromBook(createdBook), headers, HttpStatus.CREATED);
     }
 
     @PutMapping("/{isbn}")
-    public ResponseEntity<Book> updateBook(@PathVariable("isbn") String isbn,
-                                           @RequestBody UpdateBookRequest request) {
+    public ResponseEntity<BookResponse> updateBook(@PathVariable("isbn") String isbn,
+                                                   @RequestBody UpdateBookRequest request) {
         Book updatedBook = bookService.updateBook(isbn, request);
-        return ResponseEntity.ok(updatedBook);
+        return ResponseEntity.ok(BookResponse.fromBook(updatedBook));
     }
 
     @GetMapping("/{isbn}")
-    public ResponseEntity<Book> getBookByIsbn(@PathVariable("isbn") String isbn) {
+    public ResponseEntity<BookDetailsResponse> getBookByIsbn(@PathVariable("isbn") String isbn) {
         Book book = bookService.getBookByIsbn(isbn);
-        return ResponseEntity.ok(book);
+        return ResponseEntity.ok(BookDetailsResponse.fromBook(book));
     }
 
     @GetMapping("/isbn/{isbn}")
-    public ResponseEntity<Book> getBookByAlternativePath(@PathVariable("isbn") String isbn) {
+    public ResponseEntity<BookDetailsResponse> getBookByAlternativePath(@PathVariable("isbn") String isbn) {
         Book book = bookService.getBookByIsbn(isbn);
-        return ResponseEntity.ok(book);
+        return ResponseEntity.ok(BookDetailsResponse.fromBook(book));
     }
 }
